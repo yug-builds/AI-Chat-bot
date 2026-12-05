@@ -85,6 +85,80 @@ app.use(cors({
 app.options('*', cors());
 app.use(express.json({ limit: '50mb' }));
 
+// ---- POST /api/upload-start (2 GB Resumable Upload Session) -
+app.post('/api/upload-start', async (req, res) => {
+  try {
+    const key = process.env.GEMINI_API_KEY?.trim();
+    if (!key) return res.status(500).json({ error: 'GEMINI_API_KEY is missing on server.' });
+
+    const { fileName, mimeType, fileSize } = req.body;
+    if (!fileSize || fileSize > 2 * 1024 * 1024 * 1024) {
+      return res.status(400).json({ error: 'File exceeds the 2 GB maximum limit.' });
+    }
+
+    const initRes = await fetch('https://generativelanguage.googleapis.com/upload/v1beta/files', {
+      method: 'POST',
+      headers: {
+        'x-goog-api-key': key,
+        'X-Goog-Upload-Protocol': 'resumable',
+        'X-Goog-Upload-Command': 'start',
+        'X-Goog-Upload-Header-Content-Length': String(fileSize),
+        'X-Goog-Upload-Header-Content-Type': mimeType || 'application/octet-stream',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        file: { display_name: fileName || 'uploaded_file' }
+      })
+    });
+
+    if (!initRes.ok) {
+      const errText = await initRes.text();
+      return res.status(initRes.status).json({ error: `Failed to start upload: ${errText}` });
+    }
+
+    const uploadUrl = initRes.headers.get('x-goog-upload-url');
+    if (!uploadUrl) {
+      return res.status(500).json({ error: 'Google did not return an upload URL.' });
+    }
+
+    res.json({ uploadUrl });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ---- GET /api/file-status (Poll Gemini Files API state) -----
+app.get('/api/file-status', async (req, res) => {
+  try {
+    const key = process.env.GEMINI_API_KEY?.trim();
+    if (!key) return res.status(500).json({ error: 'GEMINI_API_KEY is missing on server.' });
+
+    const rawName = String(req.query.name || '').trim();
+    if (!rawName) return res.status(400).json({ error: 'Missing "name" query parameter.' });
+
+    const resourceName = rawName.startsWith('files/') ? rawName : `files/${rawName}`;
+    const statusRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/${resourceName}`, {
+      headers: { 'x-goog-api-key': key }
+    });
+
+    if (!statusRes.ok) {
+      const errText = await statusRes.text();
+      return res.status(statusRes.status).json({ error: `Failed to check file status: ${errText}` });
+    }
+
+    const data = await statusRes.json();
+    res.json({
+      name: data.name,
+      uri: data.uri,
+      mimeType: data.mimeType,
+      state: data.state,
+      error: data.error || null
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // ---- POST /api/chat -----------------------------------------
 app.post('/api/chat', async (req, res) => {
   const { message, history = [], mode = 'AI Generation', attachments = [] } = req.body;
@@ -111,12 +185,19 @@ app.post('/api/chat', async (req, res) => {
     const userParts = [];
 
     for (const file of (Array.isArray(attachments) ? attachments : [])) {
-      if (!file?.data || !file?.mimeType) continue;
-      if (file.isText) {
+      if (!file?.mimeType) continue;
+      if (file.fileUri) {
+        userParts.push({
+          fileData: {
+            fileUri: file.fileUri,
+            mimeType: file.mimeType
+          }
+        });
+      } else if (file.isText && file.data) {
         userParts.push({
           text: `\n--- Attached File: ${file.name} ---\n${file.data}\n`
         });
-      } else {
+      } else if (file.data) {
         userParts.push({
           inlineData: {
             data: file.data,

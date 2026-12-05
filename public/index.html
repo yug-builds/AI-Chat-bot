@@ -528,6 +528,19 @@ body.cursor-off #cursor-dot,body.cursor-off #cursor-ring{opacity:0;}
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
 .attach-size{font-size:10px;color:rgba(255,255,255,.52);font-family:'JetBrains Mono',ui-monospace,monospace;}
+.attach-progress-wrap{
+  width:100%;height:3px;border-radius:999px;margin-top:4px;
+  background:rgba(255,255,255,.14);overflow:hidden;
+}
+.attach-progress-bar{
+  height:100%;width:0%;border-radius:999px;
+  background:#fff;transition:width .15s linear;
+}
+.attach-status{
+  font-size:9.5px;color:rgba(255,255,255,.72);margin-top:2px;
+  font-family:'JetBrains Mono',ui-monospace,monospace;
+}
+.attach-status.err{color:rgba(255,150,130,.95);}
 .attach-remove{
   width:20px;height:20px;border-radius:50%;border:none;flex-shrink:0;
   background:rgba(255,255,255,.12);color:rgba(255,255,255,.8);
@@ -846,8 +859,11 @@ const $imgLightbox  = document.getElementById('img-lightbox');
 const $imgLightboxImg=document.getElementById('img-lightbox-img');
 
 let pendingAttachments=[];
+let nextAttId=1;
 const TEXT_EXTS=new Set(['txt','md','csv','json','js','ts','py','html','css']);
 const IS_LOCAL_HOST=(window.location.hostname==='localhost'||window.location.hostname==='127.0.0.1');
+const LARGE_FILE_THRESHOLD=3.5*1024*1024;
+const MAX_FILE_SIZE=2*1024*1024*1024;
 
 function isTextFile(file){
   if(file.type.startsWith('text/')||file.type==='application/json')return true;
@@ -857,7 +873,8 @@ function isTextFile(file){
 function formatFileSize(bytes){
   if(bytes<1024)return bytes+' B';
   if(bytes<1024*1024)return (bytes/1024).toFixed(1)+' KB';
-  return (bytes/(1024*1024)).toFixed(2)+' MB';
+  if(bytes<1024*1024*1024)return (bytes/(1024*1024)).toFixed(2)+' MB';
+  return (bytes/(1024*1024*1024)).toFixed(2)+' GB';
 }
 function getFileIcon(mime,isText){
   if(mime&&mime.startsWith('video/'))return'film';
@@ -867,7 +884,24 @@ function getFileIcon(mime,isText){
   return'file';
 }
 function updateSendBtnState(){
-  $sendBtn.disabled=isStreaming||($promptInput.value.trim()===''&&pendingAttachments.length===0);
+  const hasBusy=pendingAttachments.some(a=>a.status==='uploading'||a.status==='processing');
+  const hasReady=pendingAttachments.some(a=>a.status==='ready');
+  $sendBtn.disabled=isStreaming||hasBusy||($promptInput.value.trim()===''&&!hasReady);
+}
+function updateChipProgress(att){
+  const chip=$attachmentTray.querySelector(`[data-att-id="${att.id}"]`);
+  if(!chip)return;
+  const bar=chip.querySelector('.attach-progress-bar');
+  const st=chip.querySelector('.attach-status');
+  if(bar)bar.style.width=(att.progress||0)+'%';
+  if(st){
+    st.className='attach-status'+(att.status==='error'?' err':'');
+    if(att.status==='uploading')st.textContent=`Uploading ${att.progress||0}%`;
+    else if(att.status==='processing')st.textContent='Processing…';
+    else if(att.status==='ready')st.textContent='Ready';
+    else if(att.status==='error')st.textContent=att.error||'Upload failed';
+  }
+  updateSendBtnState();
 }
 function renderAttachmentTray(){
   $attachmentTray.innerHTML='';
@@ -877,11 +911,12 @@ function renderAttachmentTray(){
     return;
   }
   $attachmentTray.classList.add('visible');
-  let totalBytes=0;
+  let inlineBytes=0;
   pendingAttachments.forEach((att,idx)=>{
-    totalBytes+=att.size||0;
+    if(!att.isLarge)inlineBytes+=att.size||0;
     const chip=document.createElement('div');
     chip.className='attach-chip';
+    chip.dataset.attId=String(att.id);
     if(att.mimeType.startsWith('image/')&&att.previewUrl){
       const img=document.createElement('img');
       img.className='attach-thumb'; img.src=att.previewUrl; img.alt=att.name;
@@ -894,48 +929,162 @@ function renderAttachmentTray(){
     }
     const meta=document.createElement('div');
     meta.className='attach-meta';
-    meta.innerHTML=`<span class="attach-name">${escHtml(att.name)}</span><span class="attach-size">${formatFileSize(att.size||0)}</span>`;
+    let extraHtml='';
+    if(att.isLarge){
+      const stCls=att.status==='error'?'attach-status err':'attach-status';
+      const stTxt=att.status==='uploading'?`Uploading ${att.progress||0}%`:att.status==='processing'?'Processing…':att.status==='error'?(att.error||'Upload failed'):'Ready';
+      extraHtml=`<div class="attach-progress-wrap"><div class="attach-progress-bar" style="width:${att.progress||0}%"></div></div><span class="${stCls}">${escHtml(stTxt)}</span>`;
+    }
+    meta.innerHTML=`<span class="attach-name">${escHtml(att.name)}</span><span class="attach-size">${formatFileSize(att.size||0)}</span>${extraHtml}`;
     chip.appendChild(meta);
     const rem=document.createElement('button');
     rem.type='button'; rem.className='attach-remove'; rem.title='Remove'; rem.textContent='×';
-    rem.addEventListener('click',()=>{ pendingAttachments.splice(idx,1); renderAttachmentTray(); });
+    rem.addEventListener('click',()=>{
+      if(att.xhr)try{att.xhr.abort();}catch{}
+      if(att.revokePreview&&att.previewUrl)try{URL.revokeObjectURL(att.previewUrl);}catch{}
+      pendingAttachments.splice(idx,1);
+      renderAttachmentTray();
+    });
     chip.appendChild(rem);
     $attachmentTray.appendChild(chip);
   });
-  if(!IS_LOCAL_HOST&&totalBytes>4*1024*1024){
+  if(!IS_LOCAL_HOST&&inlineBytes>4*1024*1024){
     const warn=document.createElement('div');
     warn.className='vercel-size-warn';
-    warn.textContent='⚠ Total attachments exceed 4 MB — Vercel serverless requests cap at 4.5 MB.';
+    warn.textContent='⚠ Combined inline attachments exceed 4 MB — Vercel caps request bodies at 4.5 MB.';
     $attachmentTray.appendChild(warn);
   }
   if(window.lucide)lucide.createIcons();
   updateSendBtnState();
 }
+
+async function pollFileUntilActive(att,fileName){
+  for(let i=0;i<120;i++){
+    if(!pendingAttachments.includes(att))return null;
+    await new Promise(r=>setTimeout(r,2000));
+    if(!pendingAttachments.includes(att))return null;
+    const res=await fetch(`${API_BASE}/api/file-status?name=${encodeURIComponent(fileName)}`);
+    if(!res.ok)throw new Error('Status check failed ('+res.status+')');
+    const info=await res.json();
+    if(info.state==='ACTIVE')return info;
+    if(info.state==='FAILED')throw new Error(info.error?.message||'Gemini file processing failed.');
+  }
+  throw new Error('Timed out waiting for file processing.');
+}
+
+async function uploadLargeFile(file,att){
+  try{
+    const startRes=await fetch(`${API_BASE}/api/upload-start`,{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({fileName:file.name,mimeType:att.mimeType,fileSize:file.size})
+    });
+    const startData=await startRes.json();
+    if(!startRes.ok||!startData.uploadUrl)throw new Error(startData.error||'Could not start upload');
+
+    const uploadResult=await new Promise((resolve,reject)=>{
+      const xhr=new XMLHttpRequest();
+      att.xhr=xhr;
+      xhr.open('POST',startData.uploadUrl);
+      xhr.setRequestHeader('X-Goog-Upload-Offset','0');
+      xhr.setRequestHeader('X-Goog-Upload-Command','upload, finalize');
+      xhr.upload.onprogress=e=>{
+        if(e.lengthComputable){
+          att.progress=Math.min(100,Math.round((e.loaded/e.total)*100));
+          updateChipProgress(att);
+        }
+      };
+      xhr.onload=()=>{
+        att.xhr=null;
+        if(xhr.status>=200&&xhr.status<300){
+          try{resolve(JSON.parse(xhr.responseText));}
+          catch{reject(new Error('Invalid upload response'));}
+        } else {
+          reject(new Error('Upload failed ('+xhr.status+')'));
+        }
+      };
+      xhr.onerror=()=>{att.xhr=null;reject(new Error('Network error during upload'));};
+      xhr.onabort=()=>{att.xhr=null;reject(new Error('Aborted'));};
+      xhr.send(file);
+    });
+
+    let fileMeta=uploadResult.file||uploadResult;
+    if(fileMeta.state==='PROCESSING'){
+      att.status='processing'; att.progress=100; updateChipProgress(att);
+      fileMeta=await pollFileUntilActive(att,fileMeta.name);
+      if(!fileMeta)return;
+    }
+    att.fileUri=fileMeta.uri;
+    att.mimeType=fileMeta.mimeType||att.mimeType;
+    att.status='ready';
+    att.progress=100;
+    updateChipProgress(att);
+  } catch(err){
+    if(err.message==='Aborted')return;
+    att.status='error';
+    att.error=err.message||'Upload failed';
+    updateChipProgress(att);
+  }
+}
+
 function handleFiles(fileList){
   const files=Array.from(fileList||[]);
   files.forEach(file=>{
+    if(file.size>MAX_FILE_SIZE){
+      alert(`"${file.name}" exceeds the 2 GB maximum file size.`);
+      return;
+    }
+    const mime=file.type||(file.name.toLowerCase().endsWith('.pdf')?'application/pdf':'application/octet-stream');
+    if(file.size>=LARGE_FILE_THRESHOLD){
+      const previewUrl=mime.startsWith('image/')?URL.createObjectURL(file):null;
+      const att={
+        id:nextAttId++,
+        name:file.name,
+        mimeType:mime,
+        size:file.size,
+        isText:false,
+        isLarge:true,
+        status:'uploading',
+        progress:0,
+        previewUrl,
+        revokePreview:Boolean(previewUrl),
+        fileUri:null,
+        xhr:null,
+      };
+      pendingAttachments.push(att);
+      renderAttachmentTray();
+      uploadLargeFile(file,att);
+      return;
+    }
     const textMode=isTextFile(file);
     const reader=new FileReader();
     reader.onload=()=>{
       if(textMode){
         pendingAttachments.push({
+          id:nextAttId++,
           name:file.name,
           mimeType:file.type||'text/plain',
           size:file.size,
           data:typeof reader.result==='string'?reader.result:'',
           isText:true,
+          isLarge:false,
+          status:'ready',
+          progress:100,
           previewUrl:null,
         });
       } else {
         const dataUrl=typeof reader.result==='string'?reader.result:'';
         const base64=dataUrl.includes(',')?dataUrl.split(',')[1]:dataUrl;
-        const mime=file.type||(file.name.toLowerCase().endsWith('.pdf')?'application/pdf':'application/octet-stream');
         pendingAttachments.push({
+          id:nextAttId++,
           name:file.name,
           mimeType:mime,
           size:file.size,
           data:base64,
           isText:false,
+          isLarge:false,
+          status:'ready',
+          progress:100,
           previewUrl:mime.startsWith('image/')?dataUrl:null,
         });
       }
@@ -1560,18 +1709,25 @@ $sendBtn.addEventListener('click',sendMessage);
 /* ================================================================
    SEND MESSAGE → POST /api/chat  (SSE + JSON)
 ================================================================ */
-const API_ENDPOINT =
+const API_BASE =
   (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') &&
   window.location.port !== '3000'
-    ? 'http://localhost:3000/api/chat'
-    : '/api/chat';
+    ? 'http://localhost:3000'
+    : '';
+const API_ENDPOINT = `${API_BASE}/api/chat`;
 
 async function sendMessage(){
   const rawText=$promptInput.value.trim();
-  if((!rawText&&pendingAttachments.length===0)||isStreaming)return;
+  const readyAttachments=pendingAttachments.filter(a=>a.status==='ready');
+  const hasBusy=pendingAttachments.some(a=>a.status==='uploading'||a.status==='processing');
+  if(hasBusy||(!rawText&&readyAttachments.length===0)||isStreaming)return;
   const text=rawText||'Analyze the attached file(s).';
-  const attachmentsToSend=pendingAttachments.map(({name,mimeType,data,isText})=>({name,mimeType,data,isText}));
-  const uiAttachments=pendingAttachments.slice();
+  const attachmentsToSend=readyAttachments.map(a=>
+    a.fileUri
+      ? {name:a.name,mimeType:a.mimeType,fileUri:a.fileUri}
+      : {name:a.name,mimeType:a.mimeType,data:a.data,isText:a.isText}
+  );
+  const uiAttachments=readyAttachments.slice();
   if(!activeConvId)newConversation();
   const conv=getActiveConv();
   const history=(conv?conv.messages:[]).map(m=>({role:m.role,content:m.content}));
