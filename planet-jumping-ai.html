@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@1,8..60,400;1,8..60,500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<script src="https://unpkg.com/lucide@latest"></script>
 <style>
 /* ================================================================
    GLOBAL RESET & SCROLL
@@ -489,10 +490,101 @@ body.cursor-off #cursor-dot,body.cursor-off #cursor-ring{opacity:0;}
 /* Prompt composer */
 #prompt-wrap{padding:16px 20px 24px;flex-shrink:0;max-width:860px;margin:0 auto;width:100%;}
 #composer{
-  display:flex;align-items:flex-end;gap:10px;
+  display:flex;flex-direction:column;gap:10px;
   background:rgba(20,20,20,.28);backdrop-filter:blur(50px);-webkit-backdrop-filter:blur(50px);
   box-shadow:4px 4px 16px rgba(0,0,0,.18),inset 0 1px 1px rgba(255,255,255,.18);
-  border-radius:24px;padding:12px 12px 12px 20px;position:relative;transition:box-shadow .2s;
+  border-radius:24px;padding:12px 12px 12px 14px;position:relative;transition:box-shadow .2s;
+}
+#composer-row{
+  display:flex;align-items:flex-end;gap:10px;width:100%;position:relative;z-index:2;
+}
+#attachment-tray{
+  display:none;flex-wrap:wrap;align-items:center;gap:8px;
+  position:relative;z-index:2;padding-bottom:2px;
+}
+#attachment-tray.visible{display:flex;}
+.attach-chip{
+  display:flex;align-items:center;gap:8px;max-width:230px;
+  padding:5px 8px 5px 6px;border-radius:12px;
+  background:rgba(255,255,255,.08);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  border:1px solid rgba(255,255,255,.15);
+  box-shadow:inset 0 1px 1px rgba(255,255,255,.12);
+  color:rgba(255,255,255,.9);font-family:'Poppins',sans-serif;
+}
+.attach-thumb{
+  width:44px;height:44px;border-radius:8px;object-fit:cover;flex-shrink:0;
+  border:1px solid rgba(255,255,255,.18);
+}
+.attach-icon-badge{
+  width:36px;height:36px;border-radius:9px;flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;
+  background:rgba(255,255,255,.1);color:#fff;
+  border:1px solid rgba(255,255,255,.14);
+}
+.attach-icon-badge svg{width:17px;height:17px;}
+.attach-meta{display:flex;flex-direction:column;min-width:0;flex:1;}
+.attach-name{
+  font-size:11.5px;font-weight:500;color:rgba(255,255,255,.92);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.attach-size{font-size:10px;color:rgba(255,255,255,.52);font-family:'JetBrains Mono',ui-monospace,monospace;}
+.attach-remove{
+  width:20px;height:20px;border-radius:50%;border:none;flex-shrink:0;
+  background:rgba(255,255,255,.12);color:rgba(255,255,255,.8);
+  font-size:13px;line-height:1;display:flex;align-items:center;justify-content:center;
+  cursor:pointer;transition:background .15s,color .15s;
+}
+.attach-remove:hover{background:rgba(255,255,255,.26);color:#fff;}
+.vercel-size-warn{
+  width:100%;font-size:11px;padding:6px 10px;border-radius:10px;
+  background:rgba(255,190,90,.16);border:1px solid rgba(255,190,90,.36);
+  color:rgba(255,220,150,.95);font-family:'Poppins',sans-serif;
+}
+#attach-btn{
+  background:rgba(255,255,255,.09);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  color:rgba(255,255,255,.88);border:1px solid rgba(255,255,255,.16);
+  box-shadow:inset 0 1px 1px rgba(255,255,255,.14);
+  transition:transform .18s ease,background .2s ease;
+}
+#attach-btn svg{width:17px;height:17px;}
+#attach-btn:hover{transform:scale(1.05);background:rgba(255,255,255,.16);}
+#drop-overlay{
+  position:absolute;inset:0;z-index:25;display:none;
+  align-items:center;justify-content:center;
+  background:rgba(10,10,12,.58);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+}
+#drop-overlay.visible{display:flex;}
+.drop-card{
+  display:flex;flex-direction:column;align-items:center;gap:12px;
+  padding:28px 38px;border-radius:22px;
+  background:rgba(255,255,255,.09);border:1.5px dashed rgba(255,255,255,.42);
+  color:#fff;font-family:'Poppins',sans-serif;font-size:14px;font-weight:500;
+  box-shadow:0 12px 36px rgba(0,0,0,.35);text-align:center;
+}
+.drop-card svg{width:30px;height:30px;opacity:.9;}
+.msg-attachments{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px;}
+.msg-attach-img{
+  width:140px;height:104px;object-fit:cover;border-radius:12px;
+  border:1px solid rgba(255,255,255,.22);cursor:pointer;
+  transition:transform .16s ease;
+}
+.msg-attach-img:hover{transform:scale(1.03);}
+.msg-attach-pill{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:5px 10px;border-radius:10px;font-size:11.5px;
+  background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);
+  color:rgba(255,255,255,.92);
+}
+.msg-attach-pill svg{width:14px;height:14px;flex-shrink:0;}
+#img-lightbox{
+  position:fixed;inset:0;z-index:120;display:none;
+  align-items:center;justify-content:center;padding:24px;
+  background:rgba(0,0,0,.78);backdrop-filter:blur(12px);cursor:zoom-out;
+}
+#img-lightbox.visible{display:flex;}
+#img-lightbox img{
+  max-width:92vw;max-height:88vh;border-radius:16px;
+  border:1px solid rgba(255,255,255,.22);box-shadow:0 20px 60px rgba(0,0,0,.6);
 }
 #composer::before{
   content:"";position:absolute;inset:0;border-radius:inherit;padding:1.4px;
@@ -660,14 +752,28 @@ body.cursor-off #cursor-dot,body.cursor-off #cursor-ring{opacity:0;}
       </div>
       <div id="prompt-wrap">
         <div id="composer">
-          <textarea id="prompt-input" rows="1" placeholder="Ask anything about the cosmos…" aria-label="Chat input"></textarea>
-          <button class="composer-btn" id="stop-btn" title="Stop generation" aria-label="Stop">■</button>
-          <button class="composer-btn" id="send-btn" title="Send" aria-label="Send" disabled>↑</button>
+          <div id="attachment-tray" aria-live="polite"></div>
+          <div id="composer-row">
+            <input type="file" id="file-input" multiple accept="image/*,video/*,application/pdf,audio/*,.txt,.md,.csv,.json,.js,.ts,.py,.html,.css" hidden/>
+            <button class="composer-btn liquid-glass" id="attach-btn" type="button" title="Attach files" aria-label="Attach files">
+              <i data-lucide="paperclip"></i>
+            </button>
+            <textarea id="prompt-input" rows="1" placeholder="Ask anything about the cosmos…" aria-label="Chat input"></textarea>
+            <button class="composer-btn" id="stop-btn" title="Stop generation" aria-label="Stop">■</button>
+            <button class="composer-btn" id="send-btn" title="Send" aria-label="Send" disabled>↑</button>
+          </div>
         </div>
       </div>
     </div>
   </div>
+  <div id="drop-overlay" aria-hidden="true">
+    <div class="drop-card">
+      <i data-lucide="upload-cloud"></i>
+      <span>Drop images, videos, PDFs, or files to attach</span>
+    </div>
+  </div>
 </section>
+<div id="img-lightbox" aria-hidden="true"><img id="img-lightbox-img" alt="Attachment preview"/></div>
 
 <script>
 /* ================================================================
@@ -732,6 +838,152 @@ const $sidebarToggle= document.getElementById('sidebar-toggle');
 const $sidebarOverlay=document.getElementById('sidebar-overlay');
 const $tempSlider   = document.getElementById('temp-slider');
 const $tempBadge    = document.getElementById('temp-badge');
+const $attachBtn    = document.getElementById('attach-btn');
+const $fileInput    = document.getElementById('file-input');
+const $attachmentTray=document.getElementById('attachment-tray');
+const $dropOverlay  = document.getElementById('drop-overlay');
+const $imgLightbox  = document.getElementById('img-lightbox');
+const $imgLightboxImg=document.getElementById('img-lightbox-img');
+
+let pendingAttachments=[];
+const TEXT_EXTS=new Set(['txt','md','csv','json','js','ts','py','html','css']);
+const IS_LOCAL_HOST=(window.location.hostname==='localhost'||window.location.hostname==='127.0.0.1');
+
+function isTextFile(file){
+  if(file.type.startsWith('text/')||file.type==='application/json')return true;
+  const ext=(file.name.split('.').pop()||'').toLowerCase();
+  return TEXT_EXTS.has(ext);
+}
+function formatFileSize(bytes){
+  if(bytes<1024)return bytes+' B';
+  if(bytes<1024*1024)return (bytes/1024).toFixed(1)+' KB';
+  return (bytes/(1024*1024)).toFixed(2)+' MB';
+}
+function getFileIcon(mime,isText){
+  if(mime&&mime.startsWith('video/'))return'film';
+  if(mime==='application/pdf')return'file-text';
+  if(mime&&mime.startsWith('audio/'))return'music';
+  if(isText)return'code';
+  return'file';
+}
+function updateSendBtnState(){
+  $sendBtn.disabled=isStreaming||($promptInput.value.trim()===''&&pendingAttachments.length===0);
+}
+function renderAttachmentTray(){
+  $attachmentTray.innerHTML='';
+  if(!pendingAttachments.length){
+    $attachmentTray.classList.remove('visible');
+    updateSendBtnState();
+    return;
+  }
+  $attachmentTray.classList.add('visible');
+  let totalBytes=0;
+  pendingAttachments.forEach((att,idx)=>{
+    totalBytes+=att.size||0;
+    const chip=document.createElement('div');
+    chip.className='attach-chip';
+    if(att.mimeType.startsWith('image/')&&att.previewUrl){
+      const img=document.createElement('img');
+      img.className='attach-thumb'; img.src=att.previewUrl; img.alt=att.name;
+      chip.appendChild(img);
+    } else {
+      const badge=document.createElement('span');
+      badge.className='attach-icon-badge';
+      badge.innerHTML=`<i data-lucide="${getFileIcon(att.mimeType,att.isText)}"></i>`;
+      chip.appendChild(badge);
+    }
+    const meta=document.createElement('div');
+    meta.className='attach-meta';
+    meta.innerHTML=`<span class="attach-name">${escHtml(att.name)}</span><span class="attach-size">${formatFileSize(att.size||0)}</span>`;
+    chip.appendChild(meta);
+    const rem=document.createElement('button');
+    rem.type='button'; rem.className='attach-remove'; rem.title='Remove'; rem.textContent='×';
+    rem.addEventListener('click',()=>{ pendingAttachments.splice(idx,1); renderAttachmentTray(); });
+    chip.appendChild(rem);
+    $attachmentTray.appendChild(chip);
+  });
+  if(!IS_LOCAL_HOST&&totalBytes>4*1024*1024){
+    const warn=document.createElement('div');
+    warn.className='vercel-size-warn';
+    warn.textContent='⚠ Total attachments exceed 4 MB — Vercel serverless requests cap at 4.5 MB.';
+    $attachmentTray.appendChild(warn);
+  }
+  if(window.lucide)lucide.createIcons();
+  updateSendBtnState();
+}
+function handleFiles(fileList){
+  const files=Array.from(fileList||[]);
+  files.forEach(file=>{
+    const textMode=isTextFile(file);
+    const reader=new FileReader();
+    reader.onload=()=>{
+      if(textMode){
+        pendingAttachments.push({
+          name:file.name,
+          mimeType:file.type||'text/plain',
+          size:file.size,
+          data:typeof reader.result==='string'?reader.result:'',
+          isText:true,
+          previewUrl:null,
+        });
+      } else {
+        const dataUrl=typeof reader.result==='string'?reader.result:'';
+        const base64=dataUrl.includes(',')?dataUrl.split(',')[1]:dataUrl;
+        const mime=file.type||(file.name.toLowerCase().endsWith('.pdf')?'application/pdf':'application/octet-stream');
+        pendingAttachments.push({
+          name:file.name,
+          mimeType:mime,
+          size:file.size,
+          data:base64,
+          isText:false,
+          previewUrl:mime.startsWith('image/')?dataUrl:null,
+        });
+      }
+      renderAttachmentTray();
+    };
+    if(textMode)reader.readAsText(file);
+    else reader.readAsDataURL(file);
+  });
+}
+
+$attachBtn.addEventListener('click',()=>$fileInput.click());
+$fileInput.addEventListener('change',()=>{
+  if($fileInput.files&&$fileInput.files.length)handleFiles($fileInput.files);
+  $fileInput.value='';
+});
+
+let dragCounter=0;
+$chatbotStage.addEventListener('dragenter',e=>{
+  if(!e.dataTransfer||!Array.from(e.dataTransfer.types||[]).includes('Files'))return;
+  e.preventDefault(); dragCounter++; $dropOverlay.classList.add('visible');
+});
+$chatbotStage.addEventListener('dragover',e=>{
+  if(!e.dataTransfer||!Array.from(e.dataTransfer.types||[]).includes('Files'))return;
+  e.preventDefault();
+});
+$chatbotStage.addEventListener('dragleave',()=>{
+  dragCounter=Math.max(0,dragCounter-1);
+  if(dragCounter===0)$dropOverlay.classList.remove('visible');
+});
+$chatbotStage.addEventListener('drop',e=>{
+  e.preventDefault(); dragCounter=0; $dropOverlay.classList.remove('visible');
+  if(e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files.length)handleFiles(e.dataTransfer.files);
+});
+
+$promptInput.addEventListener('paste',e=>{
+  const items=Array.from(e.clipboardData?.items||[]);
+  const files=items.filter(it=>it.kind==='file').map(it=>it.getAsFile()).filter(Boolean);
+  if(files.length){
+    e.preventDefault();
+    handleFiles(files);
+  }
+});
+
+$imgLightbox.addEventListener('click',()=>{
+  $imgLightbox.classList.remove('visible');
+  $imgLightboxImg.src='';
+});
+if(window.lucide)lucide.createIcons();
 
 const TEMP_STORAGE_KEY='pj_ai_temp';
 function getTempTag(v){
@@ -1132,7 +1384,7 @@ function switchConversation(id){
   activeConvId=id;
   const conv=getActiveConv();
   clearMessages();
-  if(conv&&conv.messages.length) conv.messages.forEach(m=>appendMessage(m.role,m.content,false));
+  if(conv&&conv.messages.length) conv.messages.forEach(m=>appendMessage(m.role,m.content,false,m.attachments||[]));
   renderHistoryList(); closeMobileSidebar();
 }
 
@@ -1170,7 +1422,7 @@ function clearMessages(){
   $welcomeState.style.display=(conv&&conv.messages.length)?'none':'';
 }
 
-function appendMessage(role,content,save=true){
+function appendMessage(role,content,save=true,attachmentsMeta=[]){
   $welcomeState.style.display='none';
   const row=document.createElement('div');
   row.className='msg-row '+(role==='user'?'user-row':'ai-row');
@@ -1178,8 +1430,32 @@ function appendMessage(role,content,save=true){
   if(role==='user'){
     const b=document.createElement('div');
     b.className='msg-bubble user-bubble';
-    b.textContent=content;
+    if(attachmentsMeta&&attachmentsMeta.length){
+      const attWrap=document.createElement('div');
+      attWrap.className='msg-attachments';
+      attachmentsMeta.forEach(att=>{
+        if(att.mimeType&&att.mimeType.startsWith('image/')&&att.previewUrl){
+          const img=document.createElement('img');
+          img.className='msg-attach-img'; img.src=att.previewUrl; img.alt=att.name;
+          img.addEventListener('click',()=>{
+            $imgLightboxImg.src=att.previewUrl;
+            $imgLightbox.classList.add('visible');
+          });
+          attWrap.appendChild(img);
+        } else {
+          const pill=document.createElement('span');
+          pill.className='msg-attach-pill';
+          pill.innerHTML=`<i data-lucide="${getFileIcon(att.mimeType,att.isText)}"></i><span>${escHtml(att.name)}</span>`;
+          attWrap.appendChild(pill);
+        }
+      });
+      b.appendChild(attWrap);
+    }
+    const txt=document.createElement('div');
+    txt.textContent=content;
+    b.appendChild(txt);
     row.appendChild(b);
+    if(window.lucide&&attachmentsMeta&&attachmentsMeta.length)lucide.createIcons();
   } else {
     const av=document.createElement('div'); av.className='ai-avatar'; av.textContent='✦';
     const b=document.createElement('div'); b.className='msg-bubble ai-bubble';
@@ -1199,7 +1475,8 @@ function appendMessage(role,content,save=true){
   if(save){
     const conv=getActiveConv();
     if(conv){
-      conv.messages.push({role,content});
+      const lightMeta=(attachmentsMeta||[]).map(({name,mimeType,size,isText})=>({name,mimeType,size,isText}));
+      conv.messages.push(lightMeta.length?{role,content,attachments:lightMeta}:{role,content});
       if(conv.messages.length===1&&role==='user')
         conv.title=content.slice(0,42)+(content.length>42?'…':'');
       saveConvs(); renderHistoryList();
@@ -1273,7 +1550,7 @@ function addCodeCopyBtns(container){
 $promptInput.addEventListener('input',()=>{
   $promptInput.style.height='auto';
   $promptInput.style.height=Math.min($promptInput.scrollHeight,160)+'px';
-  $sendBtn.disabled=$promptInput.value.trim()==='';
+  updateSendBtnState();
 });
 $promptInput.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); if(!$sendBtn.disabled)sendMessage(); }
@@ -1290,14 +1567,18 @@ const API_ENDPOINT =
     : '/api/chat';
 
 async function sendMessage(){
-  const text=$promptInput.value.trim();
-  if(!text||isStreaming)return;
+  const rawText=$promptInput.value.trim();
+  if((!rawText&&pendingAttachments.length===0)||isStreaming)return;
+  const text=rawText||'Analyze the attached file(s).';
+  const attachmentsToSend=pendingAttachments.map(({name,mimeType,data,isText})=>({name,mimeType,data,isText}));
+  const uiAttachments=pendingAttachments.slice();
   if(!activeConvId)newConversation();
   const conv=getActiveConv();
   const history=(conv?conv.messages:[]).map(m=>({role:m.role,content:m.content}));
-  appendMessage('user',text,true);
-  $promptInput.value=''; $promptInput.style.height='auto'; $sendBtn.disabled=true;
-  isStreaming=true; currentAbort=new AbortController(); $stopBtn.classList.add('visible');
+  appendMessage('user',text,true,uiAttachments);
+  pendingAttachments=[]; renderAttachmentTray();
+  $promptInput.value=''; $promptInput.style.height='auto';
+  isStreaming=true; updateSendBtnState(); currentAbort=new AbortController(); $stopBtn.classList.add('visible');
   const{bubble,wrap}=appendStreamBubble();
   let fullText='';
   try{
@@ -1308,6 +1589,7 @@ async function sendMessage(){
         history,
         mode:'AI Generation',
         temperature:parseFloat($tempSlider.value),
+        attachments:attachmentsToSend,
       }),
       signal:currentAbort.signal,
     });
@@ -1351,7 +1633,7 @@ async function sendMessage(){
       $messages.scrollTop=$messages.scrollHeight;
     }
   } finally {
-    isStreaming=false; currentAbort=null; $stopBtn.classList.remove('visible'); $sendBtn.disabled=false;
+    isStreaming=false; currentAbort=null; $stopBtn.classList.remove('visible'); updateSendBtnState();
   }
 }
 
@@ -1399,7 +1681,7 @@ async function sendDirectMsg(text,history){
     if(err.name==='AbortError') finalizeStreamBubble(bubble,wrap,fullText||'Stopped.');
     else bubble.innerHTML=`<span class="error-text">⚠ Backend endpoint unreachable.</span>`;
   } finally {
-    isStreaming=false; currentAbort=null; $stopBtn.classList.remove('visible'); $sendBtn.disabled=false;
+    isStreaming=false; currentAbort=null; $stopBtn.classList.remove('visible'); updateSendBtnState();
   }
 }
 

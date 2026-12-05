@@ -57,18 +57,18 @@ PERSONALITY & FORMATTING RULES:
 }
 
 // ---- Map frontend history to Gemini contents format ---------
-function buildContents(history = [], userMessage) {
+function buildContents(history = [], userParts = []) {
   const contents = [];
 
   for (const { role, content } of history) {
     contents.push({
       role: role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: content }],
+      parts: [{ text: content || '' }],
     });
   }
 
-  // Append the new user turn
-  contents.push({ role: 'user', parts: [{ text: userMessage }] });
+  // Append the new multimodal user turn
+  contents.push({ role: 'user', parts: userParts });
 
   return contents;
 }
@@ -83,13 +83,14 @@ app.use(cors({
   allowedHeaders: ['Content-Type'],
 }));
 app.options('*', cors());
-app.use(express.json());
+app.use(express.json({ limit: '50mb' }));
 
 // ---- POST /api/chat -----------------------------------------
 app.post('/api/chat', async (req, res) => {
-  const { message, history = [], mode = 'AI Generation' } = req.body;
+  const { message, history = [], mode = 'AI Generation', attachments = [] } = req.body;
+  const hasAttachments = Array.isArray(attachments) && attachments.length > 0;
 
-  if (!message || typeof message !== 'string' || !message.trim()) {
+  if ((!message || typeof message !== 'string' || !message.trim()) && !hasAttachments) {
     return res.status(400).json({ error: 'Missing or empty "message" field.' });
   }
 
@@ -106,7 +107,30 @@ app.post('/api/chat', async (req, res) => {
   try {
     const rawTemp = Number(req.body.temperature ?? 1.1);
     const temp = Math.min(2.0, Math.max(0.0, Number.isFinite(rawTemp) ? rawTemp : 1.1));
-    const contents = buildContents(history, message.trim());
+
+    const userParts = [];
+
+    for (const file of (Array.isArray(attachments) ? attachments : [])) {
+      if (!file?.data || !file?.mimeType) continue;
+      if (file.isText) {
+        userParts.push({
+          text: `\n--- Attached File: ${file.name} ---\n${file.data}\n`
+        });
+      } else {
+        userParts.push({
+          inlineData: {
+            data: file.data,
+            mimeType: file.mimeType
+          }
+        });
+      }
+    }
+
+    userParts.push({
+      text: message?.trim() || 'Analyze the attached file(s).'
+    });
+
+    const contents = buildContents(history, userParts);
     const systemInstruction = getSystemInstruction(mode, temp);
     const response = await ai.models.generateContentStream({
       model: 'gemini-3.5-flash-lite',
