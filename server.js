@@ -80,9 +80,60 @@ const PORT = process.env.PORT || 3000;
 app.use(cors({
   origin: true,
   methods: ['GET', 'POST', 'OPTIONS'],
-  allowedHeaders: ['Content-Type'],
+  allowedHeaders: ['Content-Type', 'x-upload-url', 'x-upload-offset', 'x-upload-final'],
 }));
 app.options('*', cors());
+
+// ---- POST /api/upload-chunk (Relay 3 MiB binary chunks) -----
+app.post(
+  '/api/upload-chunk',
+  express.raw({ type: 'application/octet-stream', limit: '5mb' }),
+  async (req, res) => {
+    try {
+      const uploadUrl = req.headers['x-upload-url'];
+      const offset = Number(req.headers['x-upload-offset'] || 0);
+      const isFinal = req.headers['x-upload-final'] === 'true';
+
+      if (
+        typeof uploadUrl !== 'string' ||
+        !uploadUrl.startsWith('https://generativelanguage.googleapis.com/')
+      ) {
+        return res.status(400).json({ error: 'Invalid upload session URL.' });
+      }
+
+      if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+        return res.status(400).json({ error: 'Empty upload chunk.' });
+      }
+
+      const googleRes = await fetch(uploadUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Length': String(req.body.length),
+          'X-Goog-Upload-Offset': String(offset),
+          'X-Goog-Upload-Command': isFinal ? 'upload, finalize' : 'upload'
+        },
+        body: req.body
+      });
+
+      const responseText = await googleRes.text();
+      if (!googleRes.ok) {
+        return res.status(googleRes.status).json({
+          error: `Google chunk upload failed (${googleRes.status}): ${responseText}`
+        });
+      }
+
+      if (!isFinal) {
+        return res.json({ ok: true, nextOffset: offset + req.body.length });
+      }
+
+      const data = responseText ? JSON.parse(responseText) : {};
+      return res.json(data);
+    } catch (err) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+);
+
 app.use(express.json({ limit: '50mb' }));
 
 // ---- POST /api/upload-start (2 GB Resumable Upload Session) -

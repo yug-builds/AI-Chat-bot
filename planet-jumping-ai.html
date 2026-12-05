@@ -982,33 +982,53 @@ async function uploadLargeFile(file,att){
     const startData=await startRes.json();
     if(!startRes.ok||!startData.uploadUrl)throw new Error(startData.error||'Could not start upload');
 
-    const uploadResult=await new Promise((resolve,reject)=>{
-      const xhr=new XMLHttpRequest();
-      att.xhr=xhr;
-      xhr.open('POST',startData.uploadUrl);
-      xhr.setRequestHeader('X-Goog-Upload-Offset','0');
-      xhr.setRequestHeader('X-Goog-Upload-Command','upload, finalize');
-      xhr.upload.onprogress=e=>{
-        if(e.lengthComputable){
-          att.progress=Math.min(100,Math.round((e.loaded/e.total)*100));
-          updateChipProgress(att);
-        }
-      };
-      xhr.onload=()=>{
-        att.xhr=null;
-        if(xhr.status>=200&&xhr.status<300){
-          try{resolve(JSON.parse(xhr.responseText));}
-          catch{reject(new Error('Invalid upload response'));}
-        } else {
-          reject(new Error('Upload failed ('+xhr.status+')'));
-        }
-      };
-      xhr.onerror=()=>{att.xhr=null;reject(new Error('Network error during upload'));};
-      xhr.onabort=()=>{att.xhr=null;reject(new Error('Aborted'));};
-      xhr.send(file);
-    });
+    const CHUNK_SIZE=3*1024*1024;
+    let offset=0;
+    let uploadResult=null;
 
-    let fileMeta=uploadResult.file||uploadResult;
+    while(offset<file.size){
+      if(!pendingAttachments.includes(att))throw new Error('Aborted');
+      const end=Math.min(offset+CHUNK_SIZE,file.size);
+      const isFinal=end>=file.size;
+      const chunk=file.slice(offset,end);
+
+      const chunkRes=await new Promise((resolve,reject)=>{
+        const xhr=new XMLHttpRequest();
+        att.xhr=xhr;
+        xhr.open('POST',`${API_BASE}/api/upload-chunk`);
+        xhr.setRequestHeader('Content-Type','application/octet-stream');
+        xhr.setRequestHeader('x-upload-url',startData.uploadUrl);
+        xhr.setRequestHeader('x-upload-offset',String(offset));
+        xhr.setRequestHeader('x-upload-final',String(isFinal));
+        xhr.upload.onprogress=e=>{
+          if(e.lengthComputable){
+            const uploaded=Math.min(file.size,offset+e.loaded);
+            att.progress=Math.min(100,Math.round((uploaded/file.size)*100));
+            updateChipProgress(att);
+          }
+        };
+        xhr.onload=()=>{
+          att.xhr=null;
+          let parsed={};
+          try{parsed=xhr.responseText?JSON.parse(xhr.responseText):{};}catch{}
+          if(xhr.status>=200&&xhr.status<300){
+            resolve(parsed);
+          } else {
+            reject(new Error(parsed.error||'Chunk upload failed ('+xhr.status+')'));
+          }
+        };
+        xhr.onerror=()=>{att.xhr=null;reject(new Error('Network error during upload'));};
+        xhr.onabort=()=>{att.xhr=null;reject(new Error('Aborted'));};
+        xhr.send(chunk);
+      });
+
+      offset=end;
+      att.progress=Math.min(100,Math.round((offset/file.size)*100));
+      updateChipProgress(att);
+      if(isFinal)uploadResult=chunkRes;
+    }
+
+    let fileMeta=(uploadResult&&(uploadResult.file||uploadResult))||{};
     if(fileMeta.state==='PROCESSING'){
       att.status='processing'; att.progress=100; updateChipProgress(att);
       fileMeta=await pollFileUntilActive(att,fileMeta.name);
